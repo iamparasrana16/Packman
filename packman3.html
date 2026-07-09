@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pac-Man: Multiplication Mayhem</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        body {
+            background: #050505;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            font-family: 'Courier New', monospace;
+            overflow: hidden;
+            color: #fff;
+        }
+
+        #gameContainer {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
+        canvas {
+            border: 3px solid #3333ff;
+            border-radius: 4px;
+            box-shadow: 0 0 30px rgba(51, 51, 255, 0.3), inset 0 0 30px rgba(0,0,0,0.5);
+            background: #000;
+            max-width: 95vw;
+            max-height: 60vh;
+        }
+
+        #ui {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            max-width: 600px;
+            padding: 0 10px;
+            font-size: 16px;
+            font-weight: bold;
+            text-shadow: 0 0 10px currentColor;
+        }
+
+        .score-box { color: #ffff00; }
+        .level-box { color: #00ffff; }
+        .lives-box { color: #ff0000; }
+        .ghosts-box { color: #ff88ff; }
+
+        #menu, #gameOver, #levelComplete {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            background: rgba(0,0,0,0.95);
+            border: 3px solid #ffff00;
+            padding: 30px;
+            border-radius: 10px;
+            z-index: 100;
+            box-shadow: 0 0 50px rgba(255,255,0,0.3);
+        }
+
+        h1 {
+            color: #ffff00;
+            font-size: 36px;
+            margin-bottom: 10px;
+            text-shadow: 3px 3px 0 #ff0000, -1px -1px 0 #00ffff;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .subtitle {
+            color: #ff8800;
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            background: #ffff00;
+            color: #000;
+            border: none;
+            padding: 12px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 5px;
+            margin: 5px;
+            font-family: inherit;
+            transition: all 0.2s;
+            box-shadow: 0 4px 0 #cc9900;
+        }
+
+        button:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #cc9900;
+        }
+
+        button:hover {
+            background: #ffff88;
+        }
+
+        .warning {
+            color: #ff4444;
+            font-size: 12px;
+            margin-top: 10px;
+        }
+
+        #controls {
+            display: none;
+            grid-template-columns: repeat(3, 70px);
+            grid-template-rows: repeat(3, 70px);
+            gap: 5px;
+            margin-top: 10px;
+        }
+
+        .ctrl-btn {
+            background: rgba(255,255,255,0.1);
+            border: 2px solid rgba(255,255,255,0.3);
+            color: #fff;
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.1s;
+        }
+
+        .ctrl-btn:active {
+            background: rgba(255,255,255,0.3);
+            transform: scale(0.95);
+        }
+
+        .ctrl-up { grid-column: 2; grid-row: 1; }
+        .ctrl-left { grid-column: 1; grid-row: 2; }
+        .ctrl-right { grid-column: 3; grid-row: 2; }
+        .ctrl-down { grid-column: 2; grid-row: 3; }
+
+        @media (max-width: 768px) {
+            #controls { display: grid; }
+            canvas { max-height: 50vh; }
+            h1 { font-size: 24px; }
+        }
+
+        .hidden { display: none !important; }
+
+        .lives-display {
+            display: flex;
+            gap: 5px;
+            align-items: center;
+        }
+
+        .mini-pac {
+            width: 16px;
+            height: 16px;
+            background: #ffff00;
+            border-radius: 50%;
+            clip-path: polygon(50% 50%, 100% 0, 100% 100%, 50% 50%);
+            animation: munch 0.3s infinite;
+        }
+
+        @keyframes munch {
+            0%, 100% { clip-path: polygon(50% 50%, 100% 20%, 100% 80%, 50% 50%); }
+            50% { clip-path: polygon(50% 50%, 100% 0, 100% 100%, 50% 50%); }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="ui">
+            <div class="score-box">SCORE: <span id="score">0</span></div>
+            <div class="level-box">LEVEL: <span id="level">1</span></div>
+            <div class="lives-box">LIVES: <span id="lives"></span></div>
+            <div class="ghosts-box">GHOSTS: <span id="ghostCount">4</span></div>
+        </div>
+        
+        <canvas id="game" width="600" height="660"></canvas>
+        
+        <div id="controls">
+            <div class="ctrl-btn ctrl-up" data-dir="up">▲</div>
+            <div class="ctrl-btn ctrl-left" data-dir="left">◀</div>
+            <div class="ctrl-btn ctrl-right" data-dir="right">▶</div>
+            <div class="ctrl-btn ctrl-down" data-dir="down">▼</div>
+        </div>
+
+        <div id="menu">
+            <h1>PAC-MAN</h1>
+            <div class="subtitle">MULTIPLICATION MAYHEM</div>
+            <p style="color:#aaa; margin-bottom:15px; font-size:13px;">
+                Eat dots • Avoid ghosts • Power pellets let you eat ghosts<br>
+                <span style="color:#ff4444; font-weight:bold;">WARNING: Eaten ghosts split into 2!</span>
+            </p>
+            <button onclick="startGame()">START GAME</button>
+            <div class="warning">Mobile: Use on-screen controls or swipe</div>
+        </div>
+
+        <div id="gameOver" class="hidden">
+            <h1 style="color:#ff0000">GAME OVER</h1>
+            <p style="color:#ffff00; font-size:20px; margin:15px 0;">Final Score: <span id="finalScore">0</span></p>
+            <p style="color:#aaa; font-size:14px; margin-bottom:15px;">Level Reached: <span id="finalLevel">1</span></p>
+            <button onclick="startGame()">TRY AGAIN</button>
+        </div>
+
+        <div id="levelComplete" class="hidden">
+            <h1 style="color:#00ff00">LEVEL CLEAR!</h1>
+            <p style="color:#ffff00; margin:15px 0;">Get ready for harder chaos...</p>
+            <button onclick="nextLevel()">NEXT LEVEL</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        
+        // Game constants
+        const TILE = 20;
+        const COLS = 30;
+        const ROWS = 33;
+        const MAX_GHOSTS = 16;
+        
+        // Audio context for sound effects
+        let audioCtx = null;
+        
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playSound(freq, type, duration) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type || 'square';
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + (duration || 0.1));
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + (duration || 0.1));
+        }
+
+        // Maps: #=wall .=dot o=power S=start G=ghost-house *=empty
+        const MAPS = [
+            // Level 1: Classic-ish
+            [
+                "##############################",
+                "#............##............#",
+                "#.####.#####.##.#####.####.#",
+                "#o####.#####.##.#####.####o#",
+                "#.####.#####.##.#####.####.#",
+                "#..........................#",
+                "#.####.##.########.##.####.#",
+                "#.####.##.########.##.####.#",
+                "#......##....##....##......#",
+                "######.##### ## #####.######",
+                "     #.##### ## #####.#     ",
+                "     #.##    G    ##.#     ",
+                "     #.## ###  ### ##.#     ",
+                "######.## #      # ##.######",
+                "      .   #      #   .      ",
+                "######.## #      # ##.######",
+                "     #.## ######## ##.#     ",
+                "     #.##          ##.#     ",
+                "     #.## ######## ##.#     ",
+                "######.## ######## ##.######",
+                "#............##............#",
+                "#.####.#####.##.#####.####.#",
+                "#.####.#####.##.#####.####.#",
+                "#o..##.......S.......##..o#",
+                "###.##.##.########.##.##.###",
+                "###.##.##.########.##.##.###",
+                "#......##....##....##......#",
+                "#.##########.##.##########.#",
+                "#.##########.##.##########.#",
+                "#..........................#",
+                "##############################"
+            ],
+            // Level 2: The Maze
+            [
+                "##############################",
+                "#o....#..................#..o#",
+                "#.###.#.##############.#.###.#",
+                "#.#...#......#....#....#...#.#",
+                "#.#.####.###.#.##.#.###.####.#",
+                "#.#.#....#.....##.....#....#.#",
+                "#.#.#.##.#.##########.#.##.#.#",
+                "#...#.#..#..........#..#.#...#",
+                "###.#.#.####.######.####.#.###",
+                "#...#.#.#..............#.#...#",
+                "#.###.#.#.############.#.#.###",
+                "#.....#.#.#   G    #.#.#.....",
+                "#######.#.# ######## #.#.#######",
+                "#.......#.# #      # #.#.......#",
+                "#.#######.# ######## #.#######.#",
+                "#.#.......#          #.......#.#",
+                "#.#.#######.########.#######.#.#",
+                "#o#.#.......#......#.......#.#o#",
+                "#.#.#.#######.####.#######.#.#.#",
+                "#.#.#.#....#.......#....#.#.#.#.#",
+                "#.#.#.#.##.#.######.#.##.#.#.#.#",
+                "#.#.#.#.##.#.#....#.#.##.#.#.#.#",
+                "#...#.#.##...#.##.#...##.#.#...#",
+                "###.#.#.####.#.##.#.####.#.#.###",
+                "#...#.#......#....#......#.#...#",
+                "#.###.########.##.########.###.#",
+                "#.#............##............#.#",
+                "#.#.##########.##.##########.#.#",
+                "#o#.#...........S...........#.#o#",
+                "#.#.#.##########.##.##########.#.#",
+                "#.....#..........##..........#.....#",
+                "##############################"
+            ],
+            // Level 3: Chaos Chamber
+            [
+                "##############################",
+                "#o........#......#........o#",
+                "#.#######.#.####.#.#######.#",
+                "#.#.....#.#.#..#.#.#.....#.#",
+                "#.#.###.#.#.#..#.#.#.###.#.#",
+                "#.#.#.#.#.#.#..#.#.#.#.#.#.#",
+                "#...#.#.....#..#.....#.#...#",
+                "#####.#######..#######.#####",
+                "#....#.......##.......#....#",
+                "#.####.#####.##.#####.####.#",
+                "#.#....#...#....#...#....#.#",
+                "#.#.####.#.######.#.####.#.#",
+                "#o#.#....#...G....#....#.#o#",
+                "#.#.#.##.##########.##.#.#.#",
+                "#.#.#.#..............#.#.#.#",
+                "#.#.#.#.############.#.#.#.#",
+                "#.#.#.#.#..........#.#.#.#.#",
+                "#.#.#.#.#.########.#.#.#.#.#",
+                "#...#...#.#......#.#...#...#",
+                "#####.###.#.####.#.###.#####",
+                "#....#....#.#..#.#....#....#",
+                "#.####.####.#..#.####.####.#",
+                "#.#....#....#..#....#....#.#",
+                "#.#.####.####..####.####.#.#",
+                "#.#.#....#..........#....#.#",
+                "#.#.#.####.########.####.#.#",
+                "#o#.#......#...S..#......#.#o#",
+                "#.#.########.##.########.#.#",
+                "#.#..........##..........#.#",
+                "#.##########.##.##########.#",
+                "#............##............#",
+                "##############################"
+            ]
+        ];
+
+        let game = {
+            state: 'menu', // menu, playing, paused, gameover, levelcomplete
+            score: 0,
+            lives: 3,
+            level: 1,
+            map: [],
+            dots: [],
+            powerPellets: [],
+            pacman: null,
+            ghosts: [],
+            particles: [],
+            powerMode: false,
+            powerTimer: 0,
+            flashTimer: 0,
+            ghostReleaseTimer: 0,
+            frameCount: 0,
+            shake: 0,
+            stuckCounter: 0,
+            isStuck: false,
+            manualOverride: false
+        };
+
+        let autoPilotEnabled = true;
+        let autoPlanCooldown = 0;
+        let manualHintDir = null;
+        let manualHintTimer = 0;
+        let input = { up: false, down: false, left: false, right: false };
+
+        function tileKey(x, y) {
+            return x + ',' + y;
+        }
+
+        function getPacmanTile() {
+            if (!game.pacman) return null;
+            return {
+                x: Math.floor(game.pacman.x + 0.5),
+                y: Math.floor(game.pacman.y + 0.5)
+            };
+        }
+
+        function getGhostTiles() {
+            return game.ghosts
+                .filter(ghost => !ghost.eaten)
+                .map(ghost => ({
+                    x: Math.floor(ghost.x + 0.5),
+                    y: Math.floor(ghost.y + 0.5)
+                }));
+        }
+
+            function isPacmanCentered() {
+                if (!game.pacman) return false;
+                const cx = Math.floor(game.pacman.x + 0.5);
+                const cy = Math.floor(game.pacman.y + 0.5);
+                return Math.abs(game.pacman.x - cx) + Math.abs(game.pacman.y - cy) < 0.12;
+            }
+
+        function getLegalDirections(tile) {
+            return [
+                { x: 0, y: -1 },
+                { x: 0, y: 1 },
+                { x: -1, y: 0 },
+                { x: 1, y: 0 }
+            ].filter(direction => canMove(tile.x + direction.x, tile.y + direction.y));
+        }
+
+        function getNeighbors(tile) {
+            return [
+                { x: tile.x, y: tile.y - 1, dir: { x: 0, y: -1 } },
+                { x: tile.x, y: tile.y + 1, dir: { x: 0, y: 1 } },
+                { x: tile.x - 1, y: tile.y, dir: { x: -1, y: 0 } },
+                { x: tile.x + 1, y: tile.y, dir: { x: 1, y: 0 } }
+            ].filter(next => canMove(next.x, next.y));
+        }
+
+        function manhattan(a, b) {
+            return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+        }
+
+        function pathCost(tile, ghosts, ghostSet, dangerSet) {
+            let cost = 1;
+
+            const key = tileKey(tile.x, tile.y);
+            if (ghostSet.has(key)) {
+                return Infinity;
+            }
+
+            if (dangerSet.has(key)) {
+                cost += 120;
+            }
+
+            let nearestGhostDistance = Infinity;
+            for (const ghost of ghosts) {
+                const ghostDistance = manhattan(tile, ghost);
+                if (ghostDistance < nearestGhostDistance) nearestGhostDistance = ghostDistance;
+            }
+
+            if (ghosts.length > 0) {
+                if (nearestGhostDistance <= 1) {
+                    return Infinity;
+                } else if (nearestGhostDistance <= 2) {
+                    cost += 320;
+                } else if (nearestGhostDistance <= 3) {
+                    cost += 90;
+                } else if (nearestGhostDistance <= 4) {
+                    cost += 20;
+                }
+            }
+
+            return cost;
+        }
+
+        function buildDangerSet(ghosts) {
+            const dangerSet = new Set();
+
+            ghosts.forEach(ghost => {
+                for (const delta of [
+                    { x: 0, y: 0 },
+                    { x: 1, y: 0 },
+                    { x: -1, y: 0 },
+                    { x: 0, y: 1 },
+                    { x: 0, y: -1 },
+                    { x: 2, y: 0 },
+                    { x: -2, y: 0 },
+                    { x: 0, y: 2 },
+                    { x: 0, y: -2 }
+                ]) {
+                    dangerSet.add(tileKey(ghost.x + delta.x, ghost.y + delta.y));
+                }
+            });
+
+            return dangerSet;
+        }
+
+        function findSmartAutoMove(tile, legalDirections, ghosts) {
+            const targets = [...game.dots, ...game.powerPellets];
+            if (!targets.length) return null;
+
+            const targetSet = new Set(targets.map(target => tileKey(target.x, target.y)));
+            const ghostSet = new Set(ghosts.map(ghost => tileKey(ghost.x, ghost.y)));
+            const dangerSet = buildDangerSet(ghosts);
+            // A* search: g = accumulated cost, h = heuristic (Manhattan to nearest target), f = g + h
+            const heuristic = (t) => {
+                let best = Infinity;
+                for (const trg of targets) {
+                    const d = manhattan(t, trg);
+                    if (d < best) best = d;
+                }
+                return best;
+            };
+
+            const queue = [{ x: tile.x, y: tile.y, firstDir: null, g: 0, h: heuristic(tile), f: heuristic(tile), depth: 0 }];
+            const bestSeen = new Map();
+            let bestMove = null;
+            let bestScore = Infinity;
+
+            while (queue.length > 0) {
+                queue.sort((a, b) => a.f - b.f || a.g - b.g);
+                const current = queue.shift();
+                const currentKey = tileKey(current.x, current.y);
+
+                if (bestSeen.has(currentKey) && bestSeen.get(currentKey) <= current.g) {
+                    continue;
+                }
+                bestSeen.set(currentKey, current.g);
+
+                if (targetSet.has(currentKey) && current.firstDir) {
+                    if (current.g < bestScore) {
+                        bestScore = current.g;
+                        bestMove = current.firstDir;
+                    }
+                    continue;
+                }
+
+                if (current.depth >= 22) continue;
+
+                const currentDirections = getLegalDirections(current);
+                for (const direction of currentDirections) {
+                    if (current.depth === 0 && game.pacman.dir.x === -direction.x && game.pacman.dir.y === -direction.y) continue;
+
+                    const next = { x: current.x + direction.x, y: current.y + direction.y };
+                    const nextKey = tileKey(next.x, next.y);
+                    if (!canMove(next.x, next.y) || ghostSet.has(nextKey)) continue;
+
+                    const stepCost = pathCost(next, ghosts, ghostSet, dangerSet);
+                    if (!Number.isFinite(stepCost)) continue;
+
+                    const turnPenalty = current.firstDir && (current.firstDir.x !== direction.x || current.firstDir.y !== direction.y) ? 0.15 : 0;
+                    const reversePenalty = (game.pacman.dir.x === -direction.x && game.pacman.dir.y === -direction.y) ? 1.5 : 0;
+                    const hintBonus = manualHintDir && manualHintDir.x === direction.x && manualHintDir.y === direction.y ? -0.35 : 0;
+
+                    const g = current.g + stepCost + turnPenalty + reversePenalty + hintBonus;
+                    const h = heuristic(next) * 0.9; // weight heuristic slightly under true cost
+                    const f = g + h;
+
+                    if (bestSeen.has(nextKey) && bestSeen.get(nextKey) <= g) continue;
+
+                    queue.push({
+                        x: next.x,
+                        y: next.y,
+                        firstDir: current.firstDir || direction,
+                        g,
+                        h,
+                        f,
+                        depth: current.depth + 1
+                    });
+                }
+            }
+
+            return bestMove;
+        }
+
+        function findNearestTarget(tile) {
+            const targets = [...game.dots, ...game.powerPellets];
+            if (!targets.length) return null;
+
+            let bestTarget = targets[0];
+            let bestDistance = manhattan(tile, bestTarget);
+
+            for (let i = 1; i < targets.length; i++) {
+                const distance = manhattan(tile, targets[i]);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    bestTarget = targets[i];
+                }
+            }
+
+            return bestTarget;
+        }
+
+        function findBestAutoMove() {
+            if (!autoPilotEnabled || game.state !== 'playing' || !game.pacman || !isPacmanCentered()) return null;
+
+            const tile = getPacmanTile();
+            if (!tile) return;
+
+            const legalDirections = getLegalDirections(tile);
+            if (!legalDirections.length) return null;
+
+            const ghosts = getGhostTiles();
+            const smartMove = findSmartAutoMove(tile, legalDirections, ghosts);
+            if (smartMove) return smartMove;
+
+            const target = findNearestTarget(tile);
+            if (!target) return null;
+
+            let bestDirection = null;
+            let bestScore = -Infinity;
+
+            for (const direction of legalDirections) {
+                const nextTile = { x: tile.x + direction.x, y: tile.y + direction.y };
+                let score = 0;
+                const distance = manhattan(nextTile, target);
+                score += 18 - distance * 2;
+
+                if (game.map[nextTile.y]?.[nextTile.x] === 'o') score += 8;
+                if (game.map[nextTile.y]?.[nextTile.x] === '.') score += 3;
+
+                if (manualHintDir) {
+                    if (manualHintDir.x === direction.x && manualHintDir.y === direction.y) score += 2;
+                    else if (manualHintDir.x === -direction.x && manualHintDir.y === -direction.y) score -= 2;
+                }
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestDirection = direction;
+                }
+            }
+
+            return bestDirection;
+        }
+
+        // Entity classes
+        class PacMan {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.dir = { x: 0, y: 0 };
+                this.nextDir = { x: 0, y: 0 };
+                this.speed = 0.15;
+                this.mouthOpen = 0;
+                this.mouthSpeed = 0.15;
+                this.angle = 0;
+                this.dead = false;
+                this.deathAnim = 0;
+            }
+
+            update() {
+                if (this.dead) {
+                    this.deathAnim += 0.02;
+                    return;
+                }
+
+                // Try to change direction at center of tile
+                const cx = Math.floor(this.x + 0.5);
+                const cy = Math.floor(this.y + 0.5);
+                const distToCenter = Math.abs(this.x - cx) + Math.abs(this.y - cy);
+
+                if (distToCenter < 0.15 && (this.nextDir.x !== 0 || this.nextDir.y !== 0)) {
+                    if (canMove(cx + this.nextDir.x, cy + this.nextDir.y)) {
+                        this.dir = { ...this.nextDir };
+                    }
+                }
+
+                // If Pac-Man has stopped, let the buffered direction start movement immediately.
+                if (this.dir.x === 0 && this.dir.y === 0 && (this.nextDir.x !== 0 || this.nextDir.y !== 0)) {
+                    if (canMove(cx + this.nextDir.x, cy + this.nextDir.y)) {
+                        this.x = cx;
+                        this.y = cy;
+                        this.dir = { ...this.nextDir };
+                    }
+                }
+
+                const nx = this.x + this.dir.x * this.speed;
+                const ny = this.y + this.dir.y * this.speed;
+
+                if (canMove(Math.floor(nx + 0.5 + this.dir.x * 0.3), Math.floor(ny + 0.5 + this.dir.y * 0.3))) {
+                    this.x = nx;
+                    this.y = ny;
+                } else {
+                    // If the current direction is blocked, stop and let the buffered turn take over.
+                    this.dir = { x: 0, y: 0 };
+                    if ((this.nextDir.x !== 0 || this.nextDir.y !== 0) && canMove(cx + this.nextDir.x, cy + this.nextDir.y)) {
+                        this.dir = { ...this.nextDir };
+                        this.x = cx;
+                        this.y = cy;
+                    }
+                }
+
+                // Tunnel
+                if (this.x < 0) this.x = COLS - 1;
+                if (this.x >= COLS) this.x = 0;
+
+                // Mouth animation
+                if (this.dir.x !== 0 || this.dir.y !== 0) {
+                    this.mouthOpen += this.mouthSpeed;
+                    if (this.mouthOpen > 1 || this.mouthOpen < 0) this.mouthSpeed *= -1;
+                }
+
+                // Angle
+                if (this.dir.x === 1) this.angle = 0;
+                if (this.dir.x === -1) this.angle = Math.PI;
+                if (this.dir.y === -1) this.angle = -Math.PI / 2;
+                if (this.dir.y === 1) this.angle = Math.PI / 2;
+            }
+
+            draw() {
+                const px = this.x * TILE + TILE / 2;
+                const py = this.y * TILE + TILE / 2;
+                const r = TILE * 0.8;
+
+                ctx.save();
+                ctx.translate(px, py);
+                
+                if (this.dead) {
+                    const progress = Math.min(this.deathAnim, 1);
+                    ctx.fillStyle = '#ffff00';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * (1 - progress), 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                    return;
+                }
+
+                ctx.rotate(this.angle);
+                ctx.fillStyle = '#ffff00';
+                ctx.beginPath();
+                const mouth = this.mouthOpen * 0.3;
+                ctx.arc(0, 0, r, mouth * Math.PI, (2 - mouth) * Math.PI);
+                ctx.lineTo(0, 0);
+                ctx.fill();
+
+                // Eye
+                ctx.fillStyle = '#000';
+                ctx.beginPath();
+                ctx.arc(2, -r * 0.3, 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        class Ghost {
+            constructor(x, y, color, type) {
+                this.x = x;
+                this.y = y;
+                this.startX = x;
+                this.startY = y;
+                this.color = color;
+                this.type = type || 'chaser';
+                this.dir = { x: 0, y: -1 };
+                this.speed = 0.08;
+                this.frightened = false;
+                this.eaten = false;
+                this.flash = false;
+                this.bodyWobble = 0;
+                this.eyeDir = { x: 0, y: 0 };
+            }
+
+            update() {
+                this.bodyWobble += 0.2;
+                
+                if (this.eaten) {
+                    // Return to center quickly
+                    const cx = COLS / 2;
+                    const cy = ROWS / 2;
+                    const dx = cx - this.x;
+                    const dy = cy - this.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (dist < 0.5) {
+                        // Respawn logic: split into 2!
+                        this.eaten = false;
+                        this.frightened = false;
+                        this.x = this.startX;
+                        this.y = this.startY;
+                        
+                        // Spawn a twin if under max
+                        if (game.ghosts.length < MAX_GHOSTS) {
+                            const colors = ['#ff0000', '#ffb8ff', '#00ffff', '#ffb852'];
+                            const newColor = colors[Math.floor(Math.random() * colors.length)];
+                            const twin = new Ghost(this.startX, this.startY, newColor, this.type);
+                            twin.speed = Math.min(0.15, this.speed + 0.01);
+                            game.ghosts.push(twin);
+                            game.shake = 10;
+                            playSound(200, 'sawtooth', 0.3);
+                            spawnParticles(this.x * TILE, this.y * TILE, newColor, 10);
+                        }
+                        return;
+                    }
+                    
+                    this.x += (dx / dist) * 0.2;
+                    this.y += (dy / dist) * 0.2;
+                    return;
+                }
+
+                // AI Movement
+                const cx = Math.floor(this.x + 0.5);
+                const cy = Math.floor(this.y + 0.5);
+                const distToCenter = Math.abs(this.x - cx) + Math.abs(this.y - cy);
+                let choseDirection = false;
+
+                if (distToCenter < 0.15) {
+                    // Pick new direction
+                    const allDirs = [{x:0, y:-1}, {x:0, y:1}, {x:-1, y:0}, {x:1, y:0}];
+                    const dirs = allDirs.filter(d => !(d.x === -this.dir.x && d.y === -this.dir.y));
+                    
+                    // If no forward directions, include reverse
+                    const dirsToCheck = dirs.length > 0 ? dirs : allDirs;
+
+                    let bestDir = dirsToCheck[0];
+                    let bestScore = Infinity;
+
+                    for (let d of dirsToCheck) {
+                        if (!canMove(cx + d.x, cy + d.y)) continue;
+                        
+                        let tx, ty;
+                        if (this.frightened) {
+                            // Run away from pacman
+                            tx = game.pacman.x;
+                            ty = game.pacman.y;
+                            // Invert target
+                            const score = -Math.abs((cx + d.x) - tx) - Math.abs((cy + d.y) - ty);
+                            if (score < bestScore) {
+                                bestScore = score;
+                                bestDir = d;
+                            }
+                        } else {
+                            // Chase or pattern based on type
+                            if (this.type === 'chaser') {
+                                tx = game.pacman.x;
+                                ty = game.pacman.y;
+                            } else if (this.type === 'ambusher') {
+                                tx = game.pacman.x + game.pacman.dir.x * 4;
+                                ty = game.pacman.y + game.pacman.dir.y * 4;
+                            } else if (this.type === 'random') {
+                                tx = Math.random() * COLS;
+                                ty = Math.random() * ROWS;
+                            } else {
+                                // Stay close but not too close
+                                tx = game.pacman.x;
+                                ty = game.pacman.y;
+                            }
+                            
+                            const score = Math.abs((cx + d.x) - tx) + Math.abs((cy + d.y) - ty);
+                            if (score < bestScore) {
+                                bestScore = score;
+                                bestDir = d;
+                            }
+                        }
+                    }
+                    
+                    this.dir = bestDir;
+                    choseDirection = true;
+                }
+
+                const spd = this.frightened ? this.speed * 0.6 : this.speed;
+                const nx = this.x + this.dir.x * spd;
+                const ny = this.y + this.dir.y * spd;
+
+                if (canMove(Math.floor(nx + 0.5), Math.floor(ny + 0.5))) {
+                    this.x = nx;
+                    this.y = ny;
+                } else if (!choseDirection) {
+                    // If the ghost is stuck between tiles, try a different open direction.
+                    const fallbackDirs = [
+                        {x:0, y:-1},
+                        {x:0, y:1},
+                        {x:-1, y:0},
+                        {x:1, y:0}
+                    ].filter(d => canMove(cx + d.x, cy + d.y));
+
+                    if (fallbackDirs.length > 0) {
+                        this.dir = fallbackDirs[Math.floor(Math.random() * fallbackDirs.length)];
+                    }
+                }
+
+                if (this.x < 0) this.x = COLS - 1;
+                if (this.x >= COLS) this.x = 0;
+
+                this.eyeDir = {
+                    x: game.pacman.x - this.x,
+                    y: game.pacman.y - this.y
+                };
+            }
+
+            draw() {
+                const px = this.x * TILE + TILE / 2;
+                const py = this.y * TILE + TILE / 2;
+                const wobble = Math.sin(this.bodyWobble) * 2;
+
+                ctx.save();
+                ctx.translate(px, py);
+
+                let color = this.color;
+                if (this.eaten) {
+                    color = '#444';
+                } else if (this.frightened) {
+                    color = (Math.floor(Date.now() / 100) % 2 === 0) ? '#2121ff' : '#ffffff';
+                }
+
+                // Body
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                ctx.arc(0, -2 + wobble, TILE * 0.7, Math.PI, 0);
+                ctx.lineTo(TILE * 0.7, TILE * 0.5 + wobble);
+                
+                // Wavy bottom
+                for (let i = 1; i <= 3; i++) {
+                    const wx = TILE * 0.7 * (1 - i * 0.66);
+                    const wy = TILE * 0.5 + wobble + (i % 2 === 0 ? 3 : -3);
+                    ctx.lineTo(wx, wy);
+                }
+                
+                ctx.lineTo(-TILE * 0.7, TILE * 0.5 + wobble);
+                ctx.closePath();
+                ctx.fill();
+
+                // Eyes
+                if (!this.eaten) {
+                    ctx.fillStyle = '#fff';
+                    ctx.beginPath();
+                    ctx.ellipse(-4, -4 + wobble, 4, 5, 0, 0, Math.PI * 2);
+                    ctx.ellipse(4, -4 + wobble, 4, 5, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // Pupils
+                    const ex = this.eyeDir.x * 2;
+                    const ey = this.eyeDir.y * 2;
+                    ctx.fillStyle = this.frightened ? '#fff' : '#00f';
+                    ctx.beginPath();
+                    ctx.arc(-4 + ex, -4 + wobble + ey, 2, 0, Math.PI * 2);
+                    ctx.arc(4 + ex, -4 + wobble + ey, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    // Eyes only when eaten
+                    ctx.fillStyle = '#fff';
+                    ctx.beginPath();
+                    ctx.ellipse(-4, -4, 3, 4, 0, 0, Math.PI * 2);
+                    ctx.ellipse(4, -4, 3, 4, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#00f';
+                    ctx.beginPath();
+                    ctx.arc(-4, -4, 1.5, 0, Math.PI * 2);
+                    ctx.arc(4, -4, 1.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 4;
+                this.vy = (Math.random() - 0.5) * 4;
+                this.life = 1;
+                this.color = color;
+            }
+            
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= 0.02;
+            }
+            
+            draw() {
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x, this.y, 3, 3);
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        function spawnParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                game.particles.push(new Particle(x, y, color));
+            }
+        }
+
+        function canMove(x, y) {
+            if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return true; // tunnel
+            const tile = game.map[y]?.[x];
+            return tile !== '#' && tile !== undefined;
+        }
+
+        function normalizeMapRow(row) {
+            return row.padEnd(COLS, ' ').slice(0, COLS);
+        }
+
+        function loadMap(levelIndex) {
+            const mapData = MAPS[(levelIndex - 1) % MAPS.length];
+            game.map = [];
+            game.dots = [];
+            game.powerPellets = [];
+            
+            for (let y = 0; y < mapData.length; y++) {
+                const row = normalizeMapRow(mapData[y]).split('');
+                game.map[y] = row;
+                for (let x = 0; x < row.length; x++) {
+                    if (row[x] === '.') game.dots.push({x, y});
+                    if (row[x] === 'o') game.powerPellets.push({x, y});
+                    if (row[x] === 'S') {
+                        game.pacman = new PacMan(x, y);
+                        game.map[y][x] = ' ';
+                    }
+                }
+            }
+        }
+
+        function initGhosts() {
+            game.ghosts = [];
+            const ghostConfigs = [
+                { x: 2, y: 1, color: '#ff0000', type: 'chaser' },          // Top-left corridor
+                { x: COLS - 3, y: 1, color: '#ffb8ff', type: 'ambusher' },  // Top-right corridor
+                { x: 2, y: ROWS - 2, color: '#00ffff', type: 'random' },    // Bottom-left corridor
+                { x: COLS - 3, y: ROWS - 2, color: '#ffb852', type: 'chaser' } // Bottom-right corridor
+            ];
+            
+            ghostConfigs.forEach(cfg => {
+                game.ghosts.push(new Ghost(cfg.x, cfg.y, cfg.color, cfg.type));
+            });
+        }
+
+        function startGame() {
+            initAudio();
+            game.score = 0;
+            game.lives = 3;
+            game.level = 1;
+            game.state = 'playing';
+            game.powerMode = false;
+            game.particles = [];
+            manualHintDir = null;
+            manualHintTimer = 0;
+            game.stuckCounter = 0;
+            game.isStuck = false;
+            game.manualOverride = false;
+            
+            document.getElementById('menu').classList.add('hidden');
+            document.getElementById('gameOver').classList.add('hidden');
+            document.getElementById('levelComplete').classList.add('hidden');
+
+            autoPilotEnabled = true;
+            autoPlanCooldown = 0;
+            
+            loadMap(1);
+            initGhosts();
+            updateUI();
+        }
+
+        function nextLevel() {
+            game.level++;
+            game.state = 'playing';
+            game.powerMode = false;
+            game.particles = [];
+            autoPlanCooldown = 0;
+            manualHintDir = null;
+            manualHintTimer = 0;
+            game.stuckCounter = 0;
+            game.isStuck = false;
+            game.manualOverride = false;
+            document.getElementById('levelComplete').classList.add('hidden');
+            loadMap(game.level);
+            initGhosts();
+            // Make ghosts faster per level
+            game.ghosts.forEach(g => {
+                g.speed = Math.min(0.15, 0.08 + (game.level - 1) * 0.015);
+            });
+            updateUI();
+        }
+
+        function updateUI() {
+            document.getElementById('score').textContent = game.score;
+            document.getElementById('level').textContent = game.level;
+            document.getElementById('ghostCount').textContent = game.ghosts.length;
+            
+            const livesContainer = document.getElementById('lives');
+            livesContainer.innerHTML = '';
+            for (let i = 0; i < game.lives; i++) {
+                const div = document.createElement('div');
+                div.className = 'mini-pac';
+                livesContainer.appendChild(div);
+            }
+        }
+
+        function gameOver() {
+            game.state = 'gameover';
+            document.getElementById('finalScore').textContent = game.score;
+            document.getElementById('finalLevel').textContent = game.level;
+            document.getElementById('gameOver').classList.remove('hidden');
+        }
+
+        function levelComplete() {
+            game.state = 'levelcomplete';
+            document.getElementById('levelComplete').classList.remove('hidden');
+        }
+
+        // Input handling - Track pressed keys
+        let keysPressed = {
+            'ArrowUp': false,
+            'ArrowDown': false,
+            'ArrowLeft': false,
+            'ArrowRight': false,
+            'w': false,
+            'W': false,
+            's': false,
+            'S': false,
+            'a': false,
+            'A': false,
+            'd': false,
+            'D': false
+        };
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key in keysPressed) {
+                e.preventDefault();
+                keysPressed[e.key] = true;
+
+                // Determine direction vector
+                if (game.pacman && game.state === 'playing') {
+                    let dir = null;
+                    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') dir = {x:0, y:-1};
+                    else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') dir = {x:0, y:1};
+                    else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') dir = {x:-1, y:0};
+                    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') dir = {x:1, y:0};
+                    if (!dir) return;
+
+                    // If Pac-Man is stuck, let keyboard fully take over until movement resumes.
+                    if (game.isStuck) {
+                        game.pacman.nextDir = dir;
+                        game.manualOverride = true;
+                        autoPilotEnabled = false;
+                    } else {
+                        // Otherwise treat keyboard as a short hint only.
+                        manualHintDir = dir;
+                        manualHintTimer = 45;
+                        game.pacman.nextDir = dir;
+                    }
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key in keysPressed) {
+                keysPressed[e.key] = false;
+            }
+        });
+
+        // Touch / Swipe controls
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        canvas.addEventListener('touchstart', (e) => {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+        }, {passive: false});
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+        }, {passive: false});
+
+        canvas.addEventListener('touchend', (e) => {
+            if (game.state !== 'playing' || !game.pacman) return;
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+            const absX = Math.abs(dx);
+            const absY = Math.abs(dy);
+            
+            if (Math.max(absX, absY) < 20) return;
+            
+            if (absX > absY) {
+                game.pacman.nextDir = {x: dx > 0 ? 1 : -1, y: 0};
+            } else {
+                game.pacman.nextDir = {x: 0, y: dy > 0 ? 1 : -1};
+            }
+        }, {passive: false});
+
+        // On-screen buttons
+        document.querySelectorAll('.ctrl-btn').forEach(btn => {
+            btn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                if (game.state !== 'playing' || !game.pacman) return;
+                const dir = btn.dataset.dir;
+                const dirs = {
+                    'up': {x:0, y:-1},
+                    'down': {x:0, y:1},
+                    'left': {x:-1, y:0},
+                    'right': {x:1, y:0}
+                };
+                game.pacman.nextDir = dirs[dir];
+            });
+            btn.addEventListener('mousedown', (e) => {
+                if (game.state !== 'playing' || !game.pacman) return;
+                const dir = btn.dataset.dir;
+                const dirs = {
+                    'up': {x:0, y:-1},
+                    'down': {x:0, y:1},
+                    'left': {x:-1, y:0},
+                    'right': {x:1, y:0}
+                };
+                game.pacman.nextDir = dirs[dir];
+            });
+        });
+
+        function update() {
+            if (game.state !== 'playing') return;
+
+            game.frameCount++;
+
+            if (manualHintTimer > 0) {
+                manualHintTimer--;
+                if (manualHintTimer === 0) {
+                    manualHintDir = null;
+                }
+            }
+
+            if (autoPilotEnabled && autoPlanCooldown > 0) {
+                autoPlanCooldown--;
+            }
+
+            if (autoPilotEnabled && autoPlanCooldown === 0) {
+                const nextDirection = findBestAutoMove();
+                if (nextDirection) {
+                    game.pacman.nextDir = nextDirection;
+                    autoPlanCooldown = 6;
+                }
+            }
+
+            // Power mode timer
+            if (game.powerMode) {
+                game.powerTimer--;
+                if (game.powerTimer <= 0) {
+                    game.powerMode = false;
+                    game.ghosts.forEach(g => {
+                        g.frightened = false;
+                        g.eaten = false;
+                    });
+                } else if (game.powerTimer < 120) {
+                    // Flash warning
+                    game.ghosts.forEach(g => {
+                        if (g.frightened) g.flash = !g.flash;
+                    });
+                }
+            }
+
+            // Update Pac-Man
+            // Track Pac-Man movement to detect stuck state
+            const prevX = game.pacman ? game.pacman.x : 0;
+            const prevY = game.pacman ? game.pacman.y : 0;
+            game.pacman.update();
+            const moved = Math.abs((game.pacman.x || 0) - prevX) + Math.abs((game.pacman.y || 0) - prevY);
+
+            // Stuck detection: no movement and not dead for several frames
+            const STUCK_FRAMES = 40;
+            if (!game.pacman.dead && moved < 0.02) {
+                game.stuckCounter++;
+            } else {
+                game.stuckCounter = 0;
+            }
+
+            if (game.stuckCounter >= STUCK_FRAMES) {
+                game.isStuck = true;
+            }
+            
+            // If manual override was active and Pac-Man moved, retore autopilot
+            if (game.manualOverride && moved >= 0.02) {
+                game.manualOverride = false;
+                game.isStuck = false;
+                game.stuckCounter = 0;
+                autoPilotEnabled = true;
+                manualHintDir = null;
+                manualHintTimer = 0;
+            }
+
+            // Check dot collection
+            const pcx = Math.floor(game.pacman.x + 0.5);
+            const pcy = Math.floor(game.pacman.y + 0.5);
+            
+            const dotIndex = game.dots.findIndex(d => d.x === pcx && d.y === pcy);
+            if (dotIndex !== -1) {
+                game.dots.splice(dotIndex, 1);
+                game.score += 10;
+                playSound(800, 'square', 0.05);
+                
+                if (game.dots.length === 0 && game.powerPellets.length === 0) {
+                    levelComplete();
+                    return;
+                }
+            }
+
+            // Check power pellet
+            const ppIndex = game.powerPellets.findIndex(p => p.x === pcx && p.y === pcy);
+            if (ppIndex !== -1) {
+                game.powerPellets.splice(ppIndex, 1);
+                game.score += 50;
+                game.powerMode = true;
+                game.powerTimer = 600; // 10 seconds at 60fps
+                playSound(400, 'sine', 0.3);
+
+                game.ghosts.forEach(g => {
+                    if (!g.eaten) g.frightened = true;
+                });
+
+                if (game.dots.length === 0 && game.powerPellets.length === 0) {
+                    levelComplete();
+                    return;
+                }
+            }
+
+            // Update ghosts
+            game.ghosts.forEach(ghost => {
+                ghost.update();
+
+                // Collision with pacman
+                const gdx = ghost.x - game.pacman.x;
+                const gdy = ghost.y - game.pacman.y;
+                const dist = Math.sqrt(gdx * gdx + gdy * gdy);
+
+                if (dist < 0.8) {
+                    if (ghost.frightened && !ghost.eaten) {
+                        // Eat ghost!
+                        ghost.eaten = true;
+                        ghost.frightened = false;
+                        game.score += 200 * (game.level);
+                        game.shake = 5;
+                        playSound(600, 'sawtooth', 0.2);
+                        spawnParticles(ghost.x * TILE, ghost.y * TILE, ghost.color, 15);
+                    } else if (!ghost.eaten && !game.pacman.dead) {
+                        // Pacman dies
+                        game.pacman.dead = true;
+                        playSound(150, 'sawtooth', 0.5);
+                        game.shake = 15;
+                        spawnParticles(game.pacman.x * TILE, game.pacman.y * TILE, '#ffff00', 20);
+                        
+                        setTimeout(() => {
+                            game.lives--;
+                            if (game.lives <= 0) {
+                                gameOver();
+                            } else {
+                                // Reset positions
+                                loadMap(game.level);
+                                game.pacman.dead = false;
+                                game.pacman.deathAnim = 0;
+                                game.ghosts.forEach(g => {
+                                    g.x = g.startX;
+                                    g.y = g.startY;
+                                    g.eaten = false;
+                                    g.frightened = false;
+                                });
+                            }
+                            updateUI();
+                        }, 1500);
+                    }
+                }
+            });
+
+            // Update particles
+            game.particles = game.particles.filter(p => {
+                p.update();
+                return p.life > 0;
+            });
+
+            // Screen shake decay
+            if (game.shake > 0) game.shake *= 0.9;
+            if (game.shake < 0.5) game.shake = 0;
+
+            updateUI();
+        }
+
+        function draw() {
+            // Clear with shake
+            ctx.save();
+            if (game.shake > 0) {
+                ctx.translate(
+                    (Math.random() - 0.5) * game.shake,
+                    (Math.random() - 0.5) * game.shake
+                );
+            }
+
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw maze
+            for (let y = 0; y < ROWS; y++) {
+                for (let x = 0; x < COLS; x++) {
+                    const tile = game.map[y]?.[x];
+                    const px = x * TILE;
+                    const py = y * TILE;
+
+                    if (tile === '#') {
+                        // Wall with 3D effect
+                        ctx.fillStyle = '#1a1a8a';
+                        ctx.fillRect(px, py, TILE, TILE);
+                        ctx.fillStyle = '#3333ff';
+                        ctx.fillRect(px, py, TILE, TILE - 3);
+                        ctx.fillStyle = '#6666ff';
+                        ctx.fillRect(px, py, TILE, 2);
+                        
+                        // Corner highlights
+                        ctx.fillStyle = '#8888ff';
+                        if (game.map[y-1]?.[x] !== '#') ctx.fillRect(px, py, TILE, 1);
+                        if (game.map[y]?.[x-1] !== '#') ctx.fillRect(px, py, 1, TILE);
+                    }
+                }
+            }
+
+            // Draw dots
+            ctx.fillStyle = '#ffb8ae';
+            game.dots.forEach(d => {
+                const cx = d.x * TILE + TILE / 2;
+                const cy = d.y * TILE + TILE / 2;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Draw power pellets (pulsing)
+            ctx.fillStyle = '#ffb8ae';
+            const pulse = Math.sin(Date.now() / 100) * 2 + 4;
+            game.powerPellets.forEach(p => {
+                const cx = p.x * TILE + TILE / 2;
+                const cy = p.y * TILE + TILE / 2;
+                ctx.beginPath();
+                ctx.arc(cx, cy, pulse, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Draw entities
+            if (game.pacman) game.pacman.draw();
+            game.ghosts.forEach(g => g.draw());
+            game.particles.forEach(p => p.draw());
+
+            // Power mode indicator
+            if (game.powerMode) {
+                ctx.fillStyle = 'rgba(33, 33, 255, 0.1)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            ctx.restore();
+        }
+
+        function loop() {
+            update();
+            draw();
+        }
+
+        // Handle resize
+        function resize() {
+            const maxWidth = window.innerWidth * 0.95;
+            const maxHeight = window.innerHeight * 0.65;
+            const scale = Math.min(maxWidth / 600, maxHeight / 660, 1);
+            
+            canvas.style.width = (600 * scale) + 'px';
+            canvas.style.height = (660 * scale) + 'px';
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Start loop
+        loop();
+        setInterval(loop, 1000 / 60);
+
+        window.setTimeout(() => {
+            if (game.state === 'menu') {
+                startGame();
+            }
+        }, 0);
+    </script>
+</body>
+</html>
